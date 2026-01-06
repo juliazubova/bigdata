@@ -1,0 +1,7 @@
+services:
+  greenplum:
+    image: lyasper/greenplum:6
+    container_name: greenplum
+    restart: unless-stopped
+    ports:
+      - "15432:5432"
