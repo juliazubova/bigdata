@@ -22,7 +22,7 @@
 
 **Запуск Greenplum в Docker**
 
-Расположение файла docker-compose: docker/docker-compose.yml
+Расположение файла docker-compose: `docker/docker-compose.yml`
 
 ```bash
 docker compose -f docker/docker-compose.yml up -d
@@ -30,6 +30,120 @@ docker compose -f docker/docker-compose.yml up -d
 
 **Создание подключения через DBeaver**
 
-![Параметры соединения](./dbeaver-connection-settings.jpg)
+![Параметры соединения](./screenshots/dbeaver-connection-settings.jpg)
 
-![Успешное подключение](./dbeaver-test-connection.jpg)
+![Успешное подключение](./screenshots/dbeaver-test-connection.jpg)
+
+## Анализ распределения данных по сегментам кластера
+
+### Версия Greenplum
+
+```sql
+select version();
+```
+
+![Версия Greenplum](./screenshots/gp_version.jpg)
+
+### Конфигурация сегментов в Greenplum
+
+```sql
+select * from gp_segment_configuration;
+```
+
+При выполнении запроса видно, что в кластере один координатор (строка с content = -1, слушает порт 5432) и три сегмента данных (строки с content = 0, 1, 2, порты 40000-40002). Во всех строках указано role = p, значит настроены только primary-сегменты. Значение status = u у всех узлов означает, что все экземпляры подняты и доступны.
+
+![Конфигурация сегментов](./screenshots/gp_segment_configuration.jpg)
+
+**Виды сегментов в Greenplum:**
+
+- **Coordinator** — точка входа для клиентов. Принимает SQL-запросы, строит план выполнения и распределяет работу по сегментам, хранит системные метаданные кластера.
+- **Standby Coordinator** — резервный координатор. Используется для переключения при отказе основного координатора.
+- **Segments (primary/mirror)** — рабочие узлы, на которых физически хранятся данные таблиц и вычисления выполняются параллельно.
+
+  - **Primary segment** — активная копия сегмента данных, обслуживает запросы и содержит основные данные.
+  - **Mirror segment** — резервная копия primary для отказоустойчивости: при сбое primary может быть выполнено переключение, и mirror станет новым primary.
+
+**Параметры вывода:**
+
+**dbid** — уникальный идентификатор сегмента.
+
+**content** — логический идентификатор, принимает значения:
+
+    -1 — coordinator, standby coordinator;
+
+    от 0 до N — segments.
+
+**role**:
+
+    p — primary;
+    m — mirror.
+
+**mode**:
+
+    s — synchronized;
+
+    c — change tracking;
+
+    r — resync;
+
+    n — not in sync.
+
+**status**:
+
+    u — up;
+
+    d — down.
+
+**port** — TCP-порт, на котором конкретный экземпляр слушает подключения.
+
+**hostname** — имя хоста, на котором запущен экземпляр.
+
+**address** — адрес, по которому координатор обращается к конкретному экземпляру.
+
+**datadir** — путь к каталогу данных этого экземпляра.
+
+### Создание тестовой таблицы
+
+```sql
+drop table if exists public.rand_data;
+
+create table public.rand_data (
+	id int,
+	rand_num decimal,
+	rand_txt text
+) distributed by (id);
+```
+
+В результате выполнения запроса создается таблица **public.rand_data** с тремя столбцами (id, rand_num, rand_txt) и задается правило распределения строк по сегментам Greenplum.
+
+**distributed by (id)** — это ключ распределения, по которому каждая вставляемая строка отправляется на один из сегментов данных на основе хэш-значения поля id. Благодаря этому данные таблицы физически хранятся распределенно по сегментам, а запросы к таблице могут выполняться параллельно.
+
+### Заполнение тестовой таблицы
+
+```sql
+insert into public.rand_data (id, rand_num, rand_txt)
+select
+	id,
+	random() * 100,
+	md5(random()::text)
+from generate_series(1,1000) as id;
+```
+
+**generate_series(1,1000)** генерирует 1000 последовательных значений id (от 1 до 1000), для каждого из которых создаются случайные значения остальных полей.
+
+**random() * 100** формирует псевдослучайное число в диапазоне 0-100 для rand_num.
+
+**md5(random()::text)** генерирует псевдослучайную строку (хэш от случайного числа) для rand_txt.
+
+В результате в таблицу вставляется 1000 строк, которые затем распределяются по сегментам согласно заданному ключу distributed by (id).
+
+### Проверка распределения данных по сегментам
+
+```sql
+select gp_segment_id, count(*) from public.rand_data
+group by gp_segment_id;
+```
+
+Запрос группирует строки таблицы public.rand_data по системному полю gp_segment_id, которое показывает, на каком сегменте физически хранится строка, и считает количество строк на каждом сегменте. По результату видно, что данные распределились почти равномерно между тремя сегментами.
+
+![Распределение данных по сегментам](./screenshots/data_distribution_by_segment.jpg)
