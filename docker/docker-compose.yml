@@ -6,4 +6,5 @@ services:
     ports:
       - "15432:5432"
     volumes:
-      - ../data/kladr:/data:ro
+      - ../data/kladr:/data/kladr:ro
+      - ../data/transactions:/data/transactions:ro

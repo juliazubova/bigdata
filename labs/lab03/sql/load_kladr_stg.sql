@@ -1,5 +1,5 @@
 create schema if not exists stg;
-
+begin;
 -- ALTNAMES
 drop table if exists stg.altnames_raw;
 create table stg.altnames_raw (
@@ -9,7 +9,7 @@ create table stg.altnames_raw (
 ) distributed randomly;
 
 copy stg.altnames_raw (oldcode, newcode, level)
-from '/data/ALTNAMES.txt'
+from '/data/kladr/ALTNAMES.txt'
 with (format csv, header true, delimiter ';', quote '"', escape '"', null '');
 
 -- DOMA
@@ -26,7 +26,7 @@ create table stg.doma_raw (
 ) distributed randomly;
 
 copy stg.doma_raw (name, korp, socr, code, index, gninmb, uno, ocatd)
-from '/data/DOMA.txt'
+from '/data/kladr/DOMA.txt'
 with (format csv, header true, delimiter ';', quote '"', escape '"', null '');
 
 -- KLADR
@@ -43,7 +43,7 @@ create table stg.kladr_raw (
 ) distributed randomly;
 
 copy stg.kladr_raw (name, socr, code, index, gninmb, uno, ocatd, status)
-from '/data/KLADR.txt'
+from '/data/kladr/KLADR.txt'
 with (format csv, header true, delimiter ';', quote '"', escape '"', null '');
 
 -- NAMEMAP
@@ -56,7 +56,7 @@ create table stg.namemap_raw (
 ) distributed randomly;
 
 copy stg.namemap_raw (code, name, shname, scname)
-from '/data/NAMEMAP.txt'
+from '/data/kladr/NAMEMAP.txt'
 with (format csv, header true, delimiter ';', quote '"', escape '"', null '');
 
 -- STREET
@@ -72,5 +72,5 @@ create table stg.street_raw (
 ) distributed randomly;
 
 copy stg.street_raw (name, socr, code, index, gninmb, uno, ocatd)
-from '/data/STREET.txt'
+from '/data/kladr/STREET.txt'
 with (format csv, header true, delimiter ';', quote '"', escape '"', null '');
