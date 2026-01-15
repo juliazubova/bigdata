@@ -5,3 +5,5 @@ services:
     restart: unless-stopped
     ports:
       - "15432:5432"
+    volumes:
+      - ../data/kladr:/data:ro
